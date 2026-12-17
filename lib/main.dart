@@ -47,7 +47,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
   int _currentPage = 1; // 1..totalPages
   int _flipKeyCounter = 0; // لتحديث TurnablePage عند القفز أو استعادة الحالة
-  bool _isVerticalMode = false; // false = أفقي، true = عمودي
+  bool _isVerticalMode = false; // false = أفقي (تقليب ورقة)، true = عمودي (تمرير)
   bool _isFullImmersive = false; // وضع العين (إخفاء شريط الإشعارات)
 
   late PageFlipController _flipController;
@@ -242,57 +242,52 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
+            final isWide = width > height;
 
-            // هوامش المساحة الداخلية للإطار المفرّغ (نسبية لملء الشاشة في كلا الوضعين)
-            final topInset = height * 0.052;
-            final bottomInset = height * 0.058;
-            final sideInset = width * 0.054;
+            // هوامش آمنة تمنع خروج النص أو انحناء الورقة عن حدود الإطار والشاشة
+            final topInset = height * 0.045;
+            final bottomInset = height * 0.052;
+            final sideInset = width * 0.04;
 
-            final innerWidth = width - (sideInset * 2);
-            _innerContentHeight = height - topInset - bottomInset;
-            final safeInnerWidth = innerWidth > 0 ? innerWidth : 1.0;
-            final safeInnerHeight = _innerContentHeight > 0 ? _innerContentHeight : 1.0;
+            final safeInnerWidth = (width - (sideInset * 2)).clamp(1.0, double.infinity);
+            _innerContentHeight = (height - topInset - bottomInset).clamp(1.0, double.infinity);
 
-            // نسبة أقرب لورقة المصحف حتى يظهر انحناء الورقة بوضوح دون تسطّح
-            final containerAspect = safeInnerWidth / safeInnerHeight;
-            final double paperAspect = containerAspect > 0.85
-                ? 0.70
-                : containerAspect.clamp(0.55, 0.78);
+            // نسبة الورقة لملء المساحة مع الحفاظ على انحناء الورقة الواقعي
+            final double effectivePageWidth = isWide ? safeInnerWidth / 2 : safeInnerWidth;
+            final double paperAspect = (effectivePageWidth / _innerContentHeight).clamp(0.45, 0.95);
 
             return Stack(
               fit: StackFit.expand,
               children: [
-                // 1. طبقة صفحات المصحف داخل حدود الإطار بملء الشاشة في كلا الوضعين
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: topInset,
-                    bottom: bottomInset,
-                    left: sideInset,
-                    right: sideInset,
-                  ),
-                  child: _isVerticalMode
-                      ? ListView.builder(
-                          controller: _verticalController,
-                          padding: EdgeInsets.zero,
-                          itemCount: totalPages,
-                          itemExtent: safeInnerHeight,
-                          itemBuilder: (context, index) {
-                            return SizedBox(
-                              width: safeInnerWidth,
-                              height: safeInnerHeight,
-                              child: _buildPageImage(index + 1),
-                            );
-                          },
-                        )
-                      : Center(
-                          child: SizedBox(
+                // 1. طبقة الصفحات بملء الشاشة داخل حدود مضبوطة لمنع خروج النص
+                Positioned(
+                  top: topInset,
+                  bottom: bottomInset,
+                  left: sideInset,
+                  right: sideInset,
+                  child: ClipRect(
+                    child: _isVerticalMode
+                        ? ListView.builder(
+                            controller: _verticalController,
+                            padding: EdgeInsets.zero,
+                            itemCount: totalPages,
+                            itemExtent: _innerContentHeight,
+                            itemBuilder: (context, index) {
+                              return SizedBox(
+                                width: safeInnerWidth,
+                                height: _innerContentHeight,
+                                child: _buildPageImage(index + 1),
+                              );
+                            },
+                          )
+                        : SizedBox(
                             width: safeInnerWidth,
-                            height: safeInnerHeight,
+                            height: _innerContentHeight,
                             child: TurnablePage(
-                              key: ValueKey('flip_${_currentPage}_$_flipKeyCounter'),
+                              key: ValueKey('flip_${isWide}_${_currentPage}_$_flipKeyCounter'),
                               controller: _flipController,
                               pageCount: totalPages,
-                              pageViewMode: PageViewMode.single,
+                              pageViewMode: isWide ? PageViewMode.double : PageViewMode.single,
                               aspectRatio: paperAspect,
                               textDirection: TextDirection.rtl,
                               settings: FlipSettings(
@@ -323,10 +318,10 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                               },
                             ),
                           ),
-                        ),
+                  ),
                 ),
 
-                // 2. طبقة الإطار المفرّغ يحيط بالصفحة من كل الجهات
+                // 2. طبقة الإطار المفرّغ بملء الشاشة
                 IgnorePointer(
                   child: Image.asset(
                     'assets/images/frame.png',
@@ -338,7 +333,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
                 // 3. النصوص داخل المستطيلين العلويين (رقم الصفحة والجزء)
                 Positioned(
-                  top: height * 0.012,
+                  top: height * 0.010,
                   left: width * 0.18,
                   right: width * 0.18,
                   height: height * 0.032,
@@ -348,6 +343,9 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                         child: Center(
                           child: Text(
                             'صفحة $_currentPage',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -361,6 +359,9 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                         child: Center(
                           child: Text(
                             'الجزء ${_getJuzNumber(_currentPage)}',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -430,19 +431,21 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
   }
 
   Widget _buildPageImage(int pageNumber) {
-    return Image.asset(
-      'assets/pages/$pageNumber.png',
-      fit: BoxFit.fill,
-      gaplessPlayback: true,
-      errorBuilder: (context, error, stackTrace) {
-        return Center(
-          child: Text(
-            'صفحة $pageNumber\n(تأكد من وجود assets/pages/$pageNumber.png)',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.grey),
-          ),
-        );
-      },
+    return SizedBox.expand(
+      child: Image.asset(
+        'assets/pages/$pageNumber.png',
+        fit: BoxFit.fill,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stackTrace) {
+          return Center(
+            child: Text(
+              'صفحة $pageNumber\n(تأكد من وجود assets/pages/$pageNumber.png)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.grey),
+            ),
+          );
+        },
+      ),
     );
   }
 }
