@@ -41,9 +41,9 @@ class MushafMainScreen extends StatefulWidget {
 }
 
 class _MushafMainScreenState extends State<MushafMainScreen> {
-  static const int totalPages = 604;
+  static const int totalPages = 20; // مؤقت للتجربة (1..20) ثم نعيده إلى 604
 
-  int _currentPage = 1; // 1..604
+  int _currentPage = 1; // 1..20 حالياً
   bool _isVerticalMode = false; // false = أفقي (turnable_page)، true = عمودي
   bool _isFullImmersive = false; // وضع العين (إخفاء شريط الإشعارات)
 
@@ -162,7 +162,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
           decoration: const InputDecoration(
-            hintText: 'أدخل رقم الصفحة (1 - 604)',
+            hintText: 'أدخل رقم الصفحة (1 - $totalPages)',
           ),
         ),
         actions: [
@@ -209,7 +209,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
 
-            // هوامش المساحة البيضاء داخل الإطار المرفق (نسبية لضمان ملء المساحة في كلا الوضعين)
+            // هوامش المساحة الداخلية للإطار المفرّغ (نسبية لملء الشاشة في كلا الوضعين)
             final topInset = height * 0.052;
             final bottomInset = height * 0.058;
             final sideInset = width * 0.054;
