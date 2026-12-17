@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,19 +46,44 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
   static const int totalPages = 20;
 
   int _currentPage = 1; // 1..totalPages
+  int _flipKeyCounter = 0; // لتحديث TurnablePage عند القفز أو استعادة الحالة
   bool _isVerticalMode = false; // false = أفقي، true = عمودي
   bool _isFullImmersive = false; // وضع العين (إخفاء شريط الإشعارات)
 
-  late PageController _horizontalController;
+  late PageFlipController _flipController;
   late ScrollController _verticalController;
   double _innerContentHeight = 0;
+
+  final Map<int, Future<void>> _imagePreloads = {};
 
   @override
   void initState() {
     super.initState();
-    _horizontalController = PageController(initialPage: _currentPage - 1);
+    _flipController = PageFlipController();
     _verticalController = ScrollController()..addListener(_onVerticalScroll);
     _loadSavedState();
+  }
+
+  Future<void> _preloadPageImage(int pageNumber) {
+    final safePage = pageNumber.clamp(1, totalPages);
+    return _imagePreloads.putIfAbsent(
+      safePage,
+      () async {
+        if (!mounted) return;
+        await precacheImage(
+          AssetImage('assets/pages/$safePage.png'),
+          context,
+        );
+      },
+    );
+  }
+
+  void _preloadAroundPage(int pageNumber) {
+    for (int offset = -3; offset <= 4; offset++) {
+      final target = pageNumber + offset;
+      if (target < 1 || target > totalPages) continue;
+      unawaited(_preloadPageImage(target).catchError((_) {}));
+    }
   }
 
   Future<void> _loadSavedState() async {
@@ -64,16 +91,19 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
     final savedPage = prefs.getInt('last_page') ?? 1;
     final savedMode = prefs.getBool('is_vertical') ?? false;
 
+    if (!mounted) return;
     setState(() {
       _currentPage = savedPage.clamp(1, totalPages);
       _isVerticalMode = savedMode;
+      _flipKeyCounter++;
     });
 
+    _preloadAroundPage(_currentPage);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
         _verticalController.jumpTo((_currentPage - 1) * _innerContentHeight);
-      } else if (!_isVerticalMode && _horizontalController.hasClients) {
-        _horizontalController.jumpToPage(_currentPage - 1);
       }
     });
   }
@@ -87,14 +117,18 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
       _isVerticalMode = !_isVerticalMode;
+      if (!_isVerticalMode) {
+        _flipKeyCounter++;
+      }
     });
     await prefs.setBool('is_vertical', _isVerticalMode);
 
+    _preloadAroundPage(_currentPage);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
         _verticalController.jumpTo((_currentPage - 1) * _innerContentHeight);
-      } else if (!_isVerticalMode && _horizontalController.hasClients) {
-        _horizontalController.jumpToPage(_currentPage - 1);
       }
     });
 
@@ -134,6 +168,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
         _currentPage = clampedPage;
       });
       _savePage(clampedPage);
+      _preloadAroundPage(clampedPage);
     }
   }
 
@@ -141,13 +176,13 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
     final page = targetPage.clamp(1, totalPages);
     setState(() {
       _currentPage = page;
+      _flipKeyCounter++;
     });
     _savePage(page);
+    _preloadAroundPage(page);
 
     if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
       _verticalController.jumpTo((page - 1) * _innerContentHeight);
-    } else if (!_isVerticalMode && _horizontalController.hasClients) {
-      _horizontalController.jumpToPage(page - 1);
     }
   }
 
@@ -192,7 +227,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
   @override
   void dispose() {
-    _horizontalController.dispose();
+    _flipController.dispose();
     _verticalController.dispose();
     super.dispose();
   }
@@ -216,6 +251,14 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
             final innerWidth = width - (sideInset * 2);
             _innerContentHeight = height - topInset - bottomInset;
+            final safeInnerWidth = innerWidth > 0 ? innerWidth : 1.0;
+            final safeInnerHeight = _innerContentHeight > 0 ? _innerContentHeight : 1.0;
+
+            // نسبة أقرب لورقة المصحف حتى يظهر انحناء الورقة بوضوح دون تسطّح
+            final containerAspect = safeInnerWidth / safeInnerHeight;
+            final double paperAspect = containerAspect > 0.85
+                ? 0.70
+                : containerAspect.clamp(0.55, 0.78);
 
             return Stack(
               fit: StackFit.expand,
@@ -233,33 +276,60 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                           controller: _verticalController,
                           padding: EdgeInsets.zero,
                           itemCount: totalPages,
-                          itemExtent: _innerContentHeight,
+                          itemExtent: safeInnerHeight,
                           itemBuilder: (context, index) {
                             return SizedBox(
-                              width: innerWidth,
-                              height: _innerContentHeight,
+                              width: safeInnerWidth,
+                              height: safeInnerHeight,
                               child: _buildPageImage(index + 1),
                             );
                           },
                         )
-                      : Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: PageView.builder(
-                            controller: _horizontalController,
-                            itemCount: totalPages,
-                            onPageChanged: (index) {
-                              setState(() {
-                                _currentPage = index + 1;
-                              });
-                              _savePage(index + 1);
-                            },
-                            itemBuilder: (context, index) {
-                              return SizedBox(
-                                width: innerWidth,
-                                height: _innerContentHeight,
-                                child: _buildPageImage(index + 1),
-                              );
-                            },
+                      : Center(
+                          child: SizedBox(
+                            width: safeInnerWidth,
+                            height: safeInnerHeight,
+                            child: TurnablePage(
+                              key: ValueKey('flip_${_currentPage}_$_flipKeyCounter'),
+                              controller: _flipController,
+                              pageCount: totalPages,
+                              pageViewMode: PageViewMode.single,
+                              aspectRatio: paperAspect,
+                              textDirection: TextDirection.rtl,
+                              pageCacheExtent: 4,
+                              settings: FlipSettings(
+                                startPageIndex: (_currentPage - 1).clamp(0, totalPages - 1),
+                                flippingTime: 420,
+                                drawShadow: true,
+                                showCenterShadow: true,
+                                enableEasing: true,
+                                enableInertia: true,
+                                cornerTriggerAreaSize: 0.35,
+                                pageBackgroundColor: Colors.white,
+                              ),
+                              onPageTurn: (direction) {
+                                final turnedPage =
+                                    (_flipController.currentPageIndex + 1).clamp(1, totalPages);
+                                _preloadAroundPage(turnedPage);
+                              },
+                              onPageChanged: (leftIndex, rightIndex) {
+                                final nextPage =
+                                    (_flipController.currentPageIndex + 1).clamp(1, totalPages);
+                                if (nextPage != _currentPage) {
+                                  setState(() {
+                                    _currentPage = nextPage;
+                                  });
+                                  _savePage(nextPage);
+                                  _preloadAroundPage(nextPage);
+                                }
+                              },
+                              builder: (context, pageIndex, pageConstraints) {
+                                final pageNumber = pageIndex + 1;
+                                return SizedBox.expand(
+                                  child: _buildPageImage(pageNumber),
+                                );
+                              },
+                            ),
                           ),
                         ),
                 ),
