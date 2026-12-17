@@ -41,20 +41,20 @@ class MushafMainScreen extends StatefulWidget {
 }
 
 class _MushafMainScreenState extends State<MushafMainScreen> {
-  static const int totalPages = 20; // مؤقت للتجربة (1..20) ثم نعيده إلى 604
+  static const int totalPages = 20;
 
-  int _currentPage = 1; // 1..20 حالياً
-  bool _isVerticalMode = false; // false = أفقي (turnable_page)، true = عمودي
+  int _currentPage = 1; // 1..totalPages
+  bool _isVerticalMode = false; // false = أفقي، true = عمودي
   bool _isFullImmersive = false; // وضع العين (إخفاء شريط الإشعارات)
 
-  late TurnablePageController _turnableController;
+  late PageController _horizontalController;
   late ScrollController _verticalController;
   double _innerContentHeight = 0;
 
   @override
   void initState() {
     super.initState();
-    _turnableController = TurnablePageController();
+    _horizontalController = PageController(initialPage: _currentPage - 1);
     _verticalController = ScrollController()..addListener(_onVerticalScroll);
     _loadSavedState();
   }
@@ -72,8 +72,8 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
         _verticalController.jumpTo((_currentPage - 1) * _innerContentHeight);
-      } else if (!_isVerticalMode && _turnableController.hasClients) {
-        _turnableController.jumpToPage(_currentPage - 1);
+      } else if (!_isVerticalMode && _horizontalController.hasClients) {
+        _horizontalController.jumpToPage(_currentPage - 1);
       }
     });
   }
@@ -93,8 +93,8 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
         _verticalController.jumpTo((_currentPage - 1) * _innerContentHeight);
-      } else if (!_isVerticalMode && _turnableController.hasClients) {
-        _turnableController.jumpToPage(_currentPage - 1);
+      } else if (!_isVerticalMode && _horizontalController.hasClients) {
+        _horizontalController.jumpToPage(_currentPage - 1);
       }
     });
 
@@ -146,8 +146,8 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
     if (_isVerticalMode && _innerContentHeight > 0 && _verticalController.hasClients) {
       _verticalController.jumpTo((page - 1) * _innerContentHeight);
-    } else if (!_isVerticalMode && _turnableController.hasClients) {
-      _turnableController.jumpToPage(page - 1);
+    } else if (!_isVerticalMode && _horizontalController.hasClients) {
+      _horizontalController.jumpToPage(page - 1);
     }
   }
 
@@ -192,7 +192,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
   @override
   void dispose() {
-    _turnableController.dispose();
+    _horizontalController.dispose();
     _verticalController.dispose();
     super.dispose();
   }
@@ -244,8 +244,8 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                         )
                       : Directionality(
                           textDirection: TextDirection.rtl,
-                          child: TurnablePage.builder(
-                            controller: _turnableController,
+                          child: PageView.builder(
+                            controller: _horizontalController,
                             itemCount: totalPages,
                             onPageChanged: (index) {
                               setState(() {
@@ -253,7 +253,7 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                               });
                               _savePage(index + 1);
                             },
-                            itemBuilder: (context, index, animation) {
+                            itemBuilder: (context, index) {
                               return SizedBox(
                                 width: innerWidth,
                                 height: _innerContentHeight,
