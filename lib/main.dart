@@ -227,7 +227,6 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
 
   @override
   void dispose() {
-    _flipController.dispose();
     _verticalController.dispose();
     super.dispose();
   }
@@ -296,7 +295,6 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                               pageViewMode: PageViewMode.single,
                               aspectRatio: paperAspect,
                               textDirection: TextDirection.rtl,
-                              pageCacheExtent: 4,
                               settings: FlipSettings(
                                 startPageIndex: (_currentPage - 1).clamp(0, totalPages - 1),
                                 flippingTime: 420,
@@ -305,7 +303,6 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                                 enableEasing: true,
                                 enableInertia: true,
                                 cornerTriggerAreaSize: 0.35,
-                                pageBackgroundColor: Colors.white,
                               ),
                               onPageTurn: (direction) {
                                 final turnedPage =
