@@ -304,11 +304,6 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                                 enableInertia: true,
                                 cornerTriggerAreaSize: 0.35,
                               ),
-                              onPageTurn: (direction) {
-                                final turnedPage =
-                                    (_flipController.currentPageIndex + 1).clamp(1, totalPages);
-                                _preloadAroundPage(turnedPage);
-                              },
                               onPageChanged: (leftIndex, rightIndex) {
                                 final nextPage =
                                     (_flipController.currentPageIndex + 1).clamp(1, totalPages);
