@@ -251,7 +251,6 @@ class _MushafMainScreenState extends State<MushafMainScreen> {
                         enableEasing: true,
                         enableInertia: true,
                         cornerTriggerAreaSize: 0.40,
-                        isHorizontal: !_isVerticalMode,
                       ),
                       onPageChanged: (leftIndex, rightIndex) {
                         final nextPage =
